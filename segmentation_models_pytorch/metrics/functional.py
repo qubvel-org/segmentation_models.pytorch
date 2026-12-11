@@ -189,7 +189,7 @@ def _get_stats_multiclass(
         ignore = target == ignore_index
         output = torch.where(ignore, -1, output)
         target = torch.where(ignore, -1, target)
-        ignore_per_sample = ignore.view(batch_size, -1).sum(1)
+        ignore_per_sample = ignore.reshape(batch_size, -1).sum(1)
 
     tp_count = torch.zeros(batch_size, num_classes, dtype=torch.long)
     fp_count = torch.zeros(batch_size, num_classes, dtype=torch.long)
@@ -226,8 +226,8 @@ def _get_stats_multilabel(
     output: torch.LongTensor, target: torch.LongTensor
 ) -> Tuple[torch.LongTensor, torch.LongTensor, torch.LongTensor, torch.LongTensor]:
     batch_size, num_classes, *dims = target.shape
-    output = output.view(batch_size, num_classes, -1)
-    target = target.view(batch_size, num_classes, -1)
+    output = output.reshape(batch_size, num_classes, -1)
+    target = target.reshape(batch_size, num_classes, -1)
 
     tp = (output * target).sum(2)
     fp = output.sum(2) - tp
