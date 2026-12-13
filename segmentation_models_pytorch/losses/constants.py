@@ -1,18 +1,18 @@
-#: Loss binary mode suppose you are solving binary segmentation task.
-#: That mean yor have only one class which pixels are labled as **1**,
-#: the rest pixels are background and labeled as **0**.
-#: Target mask shape - (N, H, W), model output mask shape (N, 1, H, W).
+#: Binary segmentation assigns each pixel to the foreground (1) or
+#: background (0). The target has shape ``(N, H, W)`` and the model output
+#: has shape ``(N, 1, H, W)``, where N is the batch size and H and W are
+#: the image height and width.
 BINARY_MODE: str = "binary"
 
-#: Loss multiclass mode suppose you are solving multi-**class** segmentation task.
-#: That mean you have *C = 1..N* classes which have unique label values,
-#: classes are mutually exclusive and all pixels are labeled with theese values.
-#: Target mask shape - (N, H, W), model output mask shape (N, C, H, W).
+#: Multiclass segmentation assigns each pixel to exactly one of C classes.
+#: The target has shape ``(N, H, W)`` and stores one class index per pixel,
+#: from 0 to C - 1. The model output has shape ``(N, C, H, W)``, with one
+#: channel per class.
 MULTICLASS_MODE: str = "multiclass"
 
-#: Loss multilabel mode suppose you are solving multi-**label** segmentation task.
-#: That mean you have *C = 1..N* classes which pixels are labeled as **1**,
-#: classes are not mutually exclusive and each class have its own *channel*,
-#: pixels in each channel which are not belong to class labeled as **0**.
-#: Target mask shape - (N, C, H, W), model output mask shape (N, C, H, W).
+#: Multilabel segmentation lets each pixel belong to zero or more classes.
+#: The target and model output both have shape ``(N, C, H, W)``, where N is
+#: the batch size and C is the number of classes. Each target channel is a
+#: binary mask for one class. For example, a pixel belonging to the first
+#: and third of three classes has target values ``[1, 0, 1]`` across channels.
 MULTILABEL_MODE: str = "multilabel"
