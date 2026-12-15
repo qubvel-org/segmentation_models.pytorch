@@ -111,8 +111,18 @@ class TqdmUpTo(tqdm):
         self.update(b * bsize - self.n)
 
 
-def download_url(url: str, filepath: str, sha256: bool | None = None):
+def _sha256(filepath: str) -> str:
+    with open(filepath, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def download_url(url: str, filepath: str, sha256: str | None = None):
     """Download a file to disk.
+
+    The file is downloaded to a temporary file next to *filepath* and only moved
+    to *filepath* once its checksum matches, so a failed or tampered download
+    never ends up at *filepath*. An existing file whose checksum does not match
+    is downloaded again.
 
     Args:
         url: URL of the file to download.
@@ -120,30 +130,49 @@ def download_url(url: str, filepath: str, sha256: bool | None = None):
         sha256: Optional sha256 checksum to compare against.
 
     Raises:
-        AssertionError: If *sha256* does not match.
+        RuntimeError: If the checksum of the downloaded file does not match *sha256*.
     """
     directory = os.path.dirname(os.path.abspath(filepath))
     os.makedirs(directory, exist_ok=True)
     if os.path.exists(filepath):
-        return
+        if sha256 is None or _sha256(filepath) == sha256:
+            return
 
-    with TqdmUpTo(
-        unit="B",
-        unit_scale=True,
-        unit_divisor=1024,
-        miniters=1,
-        desc=os.path.basename(filepath),
-    ) as t:
-        urlretrieve(url, filename=filepath, reporthook=t.update_to, data=None)
-        t.total = t.n
+    tmp_filepath = filepath + ".part"
+    try:
+        with TqdmUpTo(
+            unit="B",
+            unit_scale=True,
+            unit_divisor=1024,
+            miniters=1,
+            desc=os.path.basename(filepath),
+        ) as t:
+            urlretrieve(url, filename=tmp_filepath, reporthook=t.update_to, data=None)
+            t.total = t.n
 
-    if sha256 is not None:
-        with open(filepath, "rb") as f:
-            assert hashlib.file_digest(f, "sha256").hexdigest() == sha256
+        if sha256 is not None:
+            actual = _sha256(tmp_filepath)
+            if actual != sha256:
+                raise RuntimeError(
+                    f"Checksum mismatch for {url}: expected sha256 {sha256}, "
+                    f"got {actual}"
+                )
+
+        os.replace(tmp_filepath, filepath)
+    finally:
+        if os.path.exists(tmp_filepath):
+            os.remove(tmp_filepath)
+
+
+def _strip_archive_suffix(filepath: str) -> str:
+    for suffix in (".tar.gz", ".tgz", ".tar", ".zip"):
+        if filepath.endswith(suffix):
+            return filepath.removesuffix(suffix)
+    return os.path.splitext(filepath)[0]
 
 
 def extract_archive(filepath):
     extract_dir = os.path.dirname(os.path.abspath(filepath))
-    dst_dir = os.path.splitext(filepath)[0]
+    dst_dir = _strip_archive_suffix(filepath)
     if not os.path.exists(dst_dir):
         shutil.unpack_archive(filepath, extract_dir)
