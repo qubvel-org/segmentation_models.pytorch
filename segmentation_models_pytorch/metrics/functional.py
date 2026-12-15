@@ -362,20 +362,21 @@ def _negative_predictive_value(tp, fp, fn, tn):
     return tn / (tn + fn)
 
 
+# Compute small error rates directly, since their complements can round to 1.
 def _false_negative_rate(tp, fp, fn, tn):
-    return 1 - _sensitivity(tp, fp, fn, tn)
+    return fn / (tp + fn)
 
 
 def _false_positive_rate(tp, fp, fn, tn):
-    return 1 - _specificity(tp, fp, fn, tn)
+    return fp / (tn + fp)
 
 
 def _false_discovery_rate(tp, fp, fn, tn):
-    return 1 - _positive_predictive_value(tp, fp, fn, tn)
+    return fp / (tp + fp)
 
 
 def _false_omission_rate(tp, fp, fn, tn):
-    return 1 - _negative_predictive_value(tp, fp, fn, tn)
+    return fn / (tn + fn)
 
 
 def _positive_likelihood_ratio(tp, fp, fn, tn):
