@@ -37,7 +37,8 @@ class FPN(SegmentationModel):
         activation: An activation function to apply after the final convolution layer.
             Available options are **"sigmoid"**, **"softmax"**, **"logsoftmax"**, **"tanh"**, **"identity"**,
             **callable** and **None**. Default is **None**.
-        upsampling: Final upsampling factor. Default is 4 to preserve input-output spatial shape identity
+        upsampling: Final upsampling factor. Default is **None**, which derives the factor from
+            `encoder_depth` (``2 ** (encoder_depth - 3)``) to preserve input-output spatial shape identity
         aux_params: Dictionary with parameters of the auxiliary output (classification head). Auxiliary output is build
             on top of encoder if **aux_params** is not **None** (default). Supported params:
 
@@ -68,7 +69,7 @@ class FPN(SegmentationModel):
         in_channels: int = 3,
         classes: int = 1,
         activation: Optional[str] = None,
-        upsampling: int = 4,
+        upsampling: Optional[int] = None,
         aux_params: Optional[dict] = None,
         **kwargs: dict[str, Any],
     ):
@@ -87,6 +88,9 @@ class FPN(SegmentationModel):
             weights=encoder_weights,
             **kwargs,
         )
+
+        if upsampling is None:
+            upsampling = 2 ** (encoder_depth - 3)
 
         self.decoder = FPNDecoder(
             encoder_channels=self.encoder.out_channels,

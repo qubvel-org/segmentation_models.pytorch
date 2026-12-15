@@ -54,7 +54,8 @@ class PSPNet(SegmentationModel):
         activation: An activation function to apply after the final convolution layer.
             Available options are **"sigmoid"**, **"softmax"**, **"logsoftmax"**, **"tanh"**, **"identity"**,
             **callable** and **None**. Default is **None**.
-        upsampling: Final upsampling factor. Default is 8 to preserve input-output spatial shape identity
+        upsampling: Final upsampling factor. Default is **None**, which derives the factor from
+            `encoder_depth` (``2 ** encoder_depth``) to preserve input-output spatial shape identity
         aux_params: Dictionary with parameters of the auxiliary output (classification head). Auxiliary output is build
             on top of encoder if **aux_params** is not **None** (default). Supported params:
 
@@ -83,7 +84,7 @@ class PSPNet(SegmentationModel):
         in_channels: int = 3,
         classes: int = 1,
         activation: Optional[Union[str, Callable]] = None,
-        upsampling: int = 8,
+        upsampling: Optional[int] = None,
         aux_params: Optional[dict] = None,
         **kwargs: dict[str, Any],
     ):
@@ -112,6 +113,9 @@ class PSPNet(SegmentationModel):
             out_channels=psp_out_channels,
             dropout=psp_dropout,
         )
+
+        if upsampling is None:
+            upsampling = 2**encoder_depth
 
         self.segmentation_head = SegmentationHead(
             in_channels=psp_out_channels,
