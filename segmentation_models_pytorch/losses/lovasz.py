@@ -123,8 +123,8 @@ def _lovasz_softmax_flat(probas, labels, classes="present"):
         @param classes: 'all' for all, 'present' for classes present in labels, or a list of classes to average.
     """
     if probas.numel() == 0:
-        # only void pixels, the gradients should be 0
-        return probas * 0.0
+        # Return a scalar zero connected to autograd when all pixels are ignored.
+        return probas.sum()
     C = probas.size(1)
     losses = []
     class_to_sum = list(range(C)) if classes in ["all", "present"] else classes
@@ -205,6 +205,7 @@ class LovaszLoss(_Loss):
             mode: Loss mode 'binary', 'multiclass' or 'multilabel'
             ignore_index: Label that indicates ignored pixels (does not contribute to loss)
             per_image: If True loss computed per each image and then averaged, else computed per whole batch
+                An image containing only ignored pixels contributes zero to the average.
 
         Shape
              - **y_pred** - torch.Tensor of shape (N, C, H, W)
