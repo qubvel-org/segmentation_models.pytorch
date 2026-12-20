@@ -18,6 +18,10 @@ Segmentation based on [PyTorch](https://pytorch.org/).**
 
 </div>
 
+<p align="center">
+  <b>English</b> · <a href="https://github.com/qubvel-org/segmentation_models.pytorch/blob/main/README.zh.md">简体中文</a>
+</p>
+
 The main features of the library are:
 
  - Super simple high-level API (just two lines to create a neural network)
