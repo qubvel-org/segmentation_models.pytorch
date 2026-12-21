@@ -361,6 +361,18 @@ def test_binary_mcc_loss():
     assert float(loss) == pytest.approx(0.5, abs=eps)
 
 
+def test_binary_mcc_loss_float16():
+    y_true = torch.tensor([0, 1]).repeat(1, 32, 16)
+    y_pred = torch.tensor([0.25, 0.75], dtype=torch.float16).repeat(1, 1, 32, 16)
+    y_pred.requires_grad_()
+
+    loss = MCCLoss()(y_pred, y_true)
+    assert loss.item() == pytest.approx(0.5)
+
+    loss.backward()
+    assert torch.isfinite(y_pred.grad).all()
+
+
 @torch.inference_mode()
 def test_class_weights_uniform_equivalent_to_no_weights_multiclass():
     """Uniform class_weights should produce the same loss as no weights (multiclass)."""
