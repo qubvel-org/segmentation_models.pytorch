@@ -120,6 +120,39 @@ def test_soft_tversky_score(y_true, y_pred, expected, eps, alpha, beta):
     assert float(actual) == pytest.approx(expected, eps)
 
 
+def test_overlap_losses_on_large_float16_masks():
+    # Each pixel contributes 0.5 TP and 0.5 FN, with no false positives.
+    y_true = torch.ones((1, 256, 256), dtype=torch.long)
+    for criterion, expected in [
+        (DiceLoss(mode="binary", from_logits=False), 1 / 3),
+        (JaccardLoss(mode="binary", from_logits=False), 1 / 2),
+        (TverskyLoss(mode="binary", from_logits=False, alpha=0.25, beta=0.75), 3 / 7),
+    ]:
+        y_pred = torch.full(
+            (1, 1, 256, 256), 0.5, dtype=torch.float16, requires_grad=True
+        )
+        loss = criterion(y_pred, y_true)
+        assert loss.item() == pytest.approx(expected)
+        loss.backward()
+        assert torch.isfinite(y_pred.grad).all()
+        assert (y_pred.grad < 0).all()
+
+
+def test_soft_jaccard_score_preserves_one_missed_pixel_in_bfloat16():
+    target = torch.ones((64, 64), dtype=torch.bfloat16)
+    output = target.clone()
+    output[0, 0] = 0
+    score = F.soft_jaccard_score(output, target)
+    assert score.item() == pytest.approx(4095 / 4096)
+
+
+def test_soft_jaccard_score_preserves_small_bfloat16_probabilities():
+    # Subtracting in bfloat16 would round 1 - 2**-10 to 1 before reduction.
+    output = torch.tensor([2**-10], dtype=torch.bfloat16)
+    score = F.soft_jaccard_score(output, torch.ones_like(output))
+    assert score.item() == pytest.approx(2**-10)
+
+
 @torch.inference_mode()
 def test_dice_loss_binary():
     eps = 1e-5

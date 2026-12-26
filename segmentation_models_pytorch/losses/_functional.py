@@ -192,6 +192,13 @@ def soft_tversky_score(
     """
     assert output.size() == target.size()
 
+    # Widen before subtraction to preserve small probabilities and avoid
+    # overflowing the pixel sums on large masks.
+    if output.dtype in (torch.float16, torch.bfloat16):
+        output = output.float()
+    if target.dtype in (torch.float16, torch.bfloat16):
+        target = target.float()
+
     if dims is not None:
         output_sum = torch.sum(output, dim=dims)
         target_sum = torch.sum(target, dim=dims)
