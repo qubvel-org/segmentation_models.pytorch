@@ -25,8 +25,8 @@ def _lovasz_grad(gt_sorted):
     """
     p = len(gt_sorted)
     gts = gt_sorted.sum()
-    intersection = gts - gt_sorted.float().cumsum(0)
-    union = gts + (1 - gt_sorted).float().cumsum(0)
+    intersection = gts - gt_sorted.cumsum(0)
+    union = gts + (1 - gt_sorted).cumsum(0)
     jaccard = 1.0 - intersection / union
     if p > 1:  # cover 1-pixel case
         jaccard[1:p] = jaccard[1:p] - jaccard[0:-1]
@@ -67,7 +67,7 @@ def _lovasz_hinge_flat(logits, labels):
     errors = 1.0 - logits * signs
     errors_sorted, perm = torch.sort(errors, dim=0, descending=True)
     perm = perm.data
-    gt_sorted = labels[perm]
+    gt_sorted = labels[perm].to(errors_sorted.dtype)
     grad = _lovasz_grad(gt_sorted)
     loss = torch.dot(F.relu(errors_sorted), grad)
     return loss
@@ -221,6 +221,11 @@ class LovaszLoss(_Loss):
         self.per_image = per_image
 
     def forward(self, y_pred, y_true):
+        # Accumulate pixel counts in at least float32 and keep the sorted
+        # errors and Jaccard gradient in the same dtype for torch.dot.
+        if y_pred.dtype in (torch.float16, torch.bfloat16):
+            y_pred = y_pred.float()
+
         if self.mode in {BINARY_MODE, MULTILABEL_MODE}:
             loss = _lovasz_hinge(
                 y_pred, y_true, per_image=self.per_image, ignore=self.ignore_index
