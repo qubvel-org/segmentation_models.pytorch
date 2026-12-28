@@ -472,3 +472,34 @@ def test_focal_class_weights_scale_invariant():
         mode=smp.losses.MULTICLASS_MODE, class_weights=[10.0, 20.0, 5.0]
     )(y_pred, y_true)
     assert torch.allclose(loss_w, loss_w_scaled, atol=eps)
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.float32])
+def test_lovasz_multiclass_large_foreground(dtype):
+    # The foreground count exceeds the largest finite float16 value.
+    logits = torch.zeros(1, 2, 256, 256, dtype=dtype, requires_grad=True)
+    target = torch.ones(1, 256, 256, dtype=torch.long)
+
+    loss = smp.losses.LovaszLoss(mode="multiclass")(logits, target)
+    loss.backward()
+
+    torch.testing.assert_close(loss, torch.tensor(0.5))
+    torch.testing.assert_close(
+        logits.grad.float().sum(dim=(0, 2, 3)), torch.tensor([0.25, -0.25])
+    )
+
+
+@pytest.mark.parametrize("mode", ["binary", "multilabel", "multiclass"])
+def test_lovasz_double_gradients(mode):
+    channels = 1 if mode == "binary" else 2
+    logits = torch.tensor(
+        [-0.6, 0.1, -0.3, 0.5, 0.7, -0.4, 0.3, 0.8], dtype=torch.float64
+    )[: channels * 4]
+    logits = logits.reshape(1, channels, 2, 2).requires_grad_()
+    target = torch.tensor([[[0, 1], [1, -1]]])
+    if mode == "multilabel":
+        target = target.unsqueeze(1).expand_as(logits)
+    criterion = smp.losses.LovaszLoss(mode=mode, ignore_index=-1)
+
+    assert criterion(logits, target).dtype == torch.float64
+    assert torch.autograd.gradcheck(criterion, (logits, target))
