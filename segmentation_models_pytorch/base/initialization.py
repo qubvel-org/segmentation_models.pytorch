@@ -11,8 +11,11 @@ def initialize_decoder(module):
         elif isinstance(
             m, (nn.BatchNorm2d, nn.LayerNorm, nn.GroupNorm, nn.InstanceNorm2d)
         ):
-            nn.init.constant_(m.weight, 1)
-            nn.init.constant_(m.bias, 0)
+            # weight and bias are None for layers without affine parameters
+            if m.weight is not None:
+                nn.init.constant_(m.weight, 1)
+            if m.bias is not None:
+                nn.init.constant_(m.bias, 0)
 
         elif isinstance(m, nn.Linear):
             nn.init.xavier_uniform_(m.weight)

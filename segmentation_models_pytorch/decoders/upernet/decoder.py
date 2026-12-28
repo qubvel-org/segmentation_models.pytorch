@@ -5,6 +5,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from segmentation_models_pytorch.base import modules as md
+from segmentation_models_pytorch.base.modules import LayerNorm2d
 
 
 class PSPModule(nn.Module):
@@ -52,16 +53,6 @@ class PSPModule(nn.Module):
             pyramid_features.append(resized_feature)
         fused_feature = self.out_conv(torch.cat(pyramid_features, dim=1))
         return fused_feature
-
-
-class LayerNorm2d(nn.LayerNorm):
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        x = x.permute(0, 2, 3, 1)  # to channels_last
-        normed_x = nn.functional.layer_norm(
-            x, self.normalized_shape, self.weight, self.bias, self.eps
-        )
-        normed_x = normed_x.permute(0, 3, 1, 2)  # to channels_first
-        return normed_x
 
 
 class FPNLateralBlock(nn.Module):
