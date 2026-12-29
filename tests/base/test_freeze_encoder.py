@@ -68,3 +68,19 @@ def test_freeze_encoder_stops_running_stats():
 
     torch.testing.assert_close(orig_mean, bn.running_mean)
     torch.testing.assert_close(orig_var, bn.running_var)
+
+
+def test_frozen_encoder_switches_between_training_and_prediction():
+    model = smp.Unet(encoder_name="efficientnet-b0", encoder_weights=None)
+    model.freeze_encoder()
+    x = torch.randn(2, 3, 64, 64)
+
+    # Drop connect must not sample masks during prediction.
+    rng_state = torch.get_rng_state()
+    model.predict(x)
+    assert torch.equal(torch.get_rng_state(), rng_state)
+
+    model.train()
+    for module in model.encoder.modules():
+        is_norm = isinstance(module, torch.nn.modules.batchnorm._NormBase)
+        assert module.training == (not is_norm)
