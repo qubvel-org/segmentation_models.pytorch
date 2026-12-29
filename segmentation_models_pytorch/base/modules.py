@@ -9,6 +9,18 @@ except ImportError:
     InPlaceABN = None
 
 
+class LayerNorm2d(nn.LayerNorm):
+    """LayerNorm over the channel dimension of (N, C, H, W) tensors."""
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        x = x.permute(0, 2, 3, 1)  # to channels_last
+        normed_x = nn.functional.layer_norm(
+            x, self.normalized_shape, self.weight, self.bias, self.eps
+        )
+        normed_x = normed_x.permute(0, 3, 1, 2)  # to channels_first
+        return normed_x
+
+
 def get_norm_layer(
     use_norm: Union[bool, str, Dict[str, Any]], out_channels: int
 ) -> nn.Module:
@@ -77,7 +89,7 @@ def get_norm_layer(
     elif norm_type == "identity":
         norm = nn.Identity()
     elif norm_type == "layernorm":
-        norm = nn.LayerNorm(out_channels, **norm_kwargs)
+        norm = LayerNorm2d(out_channels, **norm_kwargs)
     elif norm_type == "instancenorm":
         norm = nn.InstanceNorm2d(out_channels, **norm_kwargs)
     else:
