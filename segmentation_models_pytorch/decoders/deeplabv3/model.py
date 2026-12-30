@@ -122,7 +122,8 @@ class DeepLabV3(SegmentationModel):
             self.classification_head = None
         self.name = "deeplabv3-{}".format(encoder_name)
 
-    def load_state_dict(self, state_dict, *args, **kwargs):
+    def _prepare_state_dict(self, state_dict):
+        state_dict = super()._prepare_state_dict(state_dict)
         # For backward compatibility, previously Decoder module was Sequential
         # and was not scriptable.
         keys = list(state_dict.keys())
@@ -135,7 +136,7 @@ class DeepLabV3(SegmentationModel):
             elif key.startswith("decoder.2."):
                 new_key = key.replace("decoder.2.", "decoder.bn.")
             state_dict[new_key] = state_dict.pop(key)
-        return super().load_state_dict(state_dict, *args, **kwargs)
+        return state_dict
 
 
 class DeepLabV3Plus(SegmentationModel):

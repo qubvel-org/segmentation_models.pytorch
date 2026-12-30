@@ -34,3 +34,59 @@ def test_from_pretrained_with_mismatched_keys():
 
     assert len(mismatched_keys) == 2
     assert sorted(mismatched_keys) == sorted(expected_mismatched_keys)
+
+
+def test_load_state_dict_keeps_mismatched_weights_for_reuse():
+    source = smp.Unet(encoder_name="resnet18", encoder_weights=None, classes=1)
+    target = smp.Unet(encoder_name="resnet18", encoder_weights=None, classes=2)
+    weights = source.state_dict()
+
+    with pytest.warns(UserWarning, match="Mismatched keys"):
+        result = target.load_state_dict(weights, strict=False)
+
+    assert set(result.missing_keys) == {
+        "segmentation_head.0.weight",
+        "segmentation_head.0.bias",
+    }
+    source.load_state_dict(weights, strict=True)
+
+
+def test_load_state_dict_keeps_legacy_encoder_keys():
+    model = smp.Unet(encoder_name="tu-mobilenetv3_small_100", encoder_weights=None)
+    weights = {
+        key.replace("encoder.model.", "encoder."): value
+        for key, value in model.state_dict().items()
+    }
+    original_keys = list(weights)
+
+    model.load_state_dict(weights)
+
+    assert list(weights) == original_keys
+
+
+def test_load_state_dict_keeps_legacy_decoder_keys():
+    model = smp.DeepLabV3(encoder_name="resnet18", encoder_weights=None)
+    weights = {
+        key.replace("decoder.aspp.", "decoder.0."): value
+        for key, value in model.state_dict().items()
+    }
+    original_keys = list(weights)
+
+    model.load_state_dict(weights)
+
+    assert list(weights) == original_keys
+
+
+def test_load_state_dict_assign_keeps_checkpoint_metadata():
+    import inspect
+
+    if "assign" not in inspect.signature(torch.nn.Module.load_state_dict).parameters:
+        pytest.skip("This version of torch does not support assign")
+
+    model = smp.Unet(encoder_name="resnet18", encoder_weights=None)
+    weights = model.state_dict()
+    metadata = {name: values.copy() for name, values in weights._metadata.items()}
+
+    model.load_state_dict(weights, assign=True)
+
+    assert weights._metadata == metadata
