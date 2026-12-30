@@ -1,5 +1,7 @@
 import torch
 import warnings
+from collections import OrderedDict
+from collections.abc import Mapping
 
 from typing import TypeVar, Type
 from . import initialization as init
@@ -94,10 +96,22 @@ class SegmentationModel(torch.nn.Module, SMPHubMixin):
         x = self(x)
         return x
 
+    def _prepare_state_dict(self, state_dict):
+        # Copy the mapping, not the tensors. With assign=True, PyTorch also
+        # writes a flag into each module's local metadata.
+        weights = OrderedDict(state_dict)
+        metadata = getattr(state_dict, "_metadata", None)
+        if metadata is not None:
+            weights._metadata = {key: dict(value) for key, value in metadata.items()}
+        return weights
+
     def load_state_dict(self, state_dict, **kwargs):
         # for compatibility of weights for
         # timm- ported encoders with TimmUniversalEncoder
         from segmentation_models_pytorch.encoders import TimmUniversalEncoder
+
+        if isinstance(state_dict, Mapping):
+            state_dict = self._prepare_state_dict(state_dict)
 
         if isinstance(self.encoder, TimmUniversalEncoder):
             patterns = ["regnet", "res2", "resnest", "mobilenetv3", "gernet"]
