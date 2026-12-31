@@ -191,10 +191,11 @@ def _get_stats_multiclass(
         target = torch.where(ignore, -1, target)
         ignore_per_sample = ignore.view(batch_size, -1).sum(1)
 
-    tp_count = torch.zeros(batch_size, num_classes, dtype=torch.long)
-    fp_count = torch.zeros(batch_size, num_classes, dtype=torch.long)
-    fn_count = torch.zeros(batch_size, num_classes, dtype=torch.long)
-    tn_count = torch.zeros(batch_size, num_classes, dtype=torch.long)
+    # Accumulate on the input device to avoid four blocking transfers per image.
+    counts = torch.empty(
+        (4, batch_size, num_classes), dtype=torch.long, device=output.device
+    )
+    tp_count, fp_count, fn_count, tn_count = counts.unbind()
 
     for i in range(batch_size):
         target_i = target[i]
@@ -213,12 +214,13 @@ def _get_stats_multiclass(
         tn = num_elements - tp - fp - fn
         if ignore_index is not None:
             tn = tn - ignore_per_sample[i]
-        tp_count[i] = tp.long()
-        fp_count[i] = fp.long()
-        fn_count[i] = fn.long()
-        tn_count[i] = tn.long()
+        tp_count[i] = tp
+        fp_count[i] = fp
+        fn_count[i] = fn
+        tn_count[i] = tn
 
-    return tp_count, fp_count, fn_count, tn_count
+    # Preserve the original result device, including the default CPU case.
+    return counts.to(num_elements.device).unbind()
 
 
 @torch.inference_mode()
