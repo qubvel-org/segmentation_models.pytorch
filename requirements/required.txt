@@ -1,5 +1,5 @@
 huggingface_hub==2.7.0
-numpy==2.5.5
+numpy==2.6.0
 pillow==13.0.0
 safetensors==0.8.0
 timm==1.0.32
