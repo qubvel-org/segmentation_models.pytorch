@@ -15,6 +15,13 @@ Total number of encoders: 812 (593+219)
 
     To use following encoders you have to add prefix ``tu-``, e.g. ``tu-adv_inception_v3``
 
+.. note::
+
+    ViT-style models that produce features at a single spatial resolution (e.g. BEiT: ``tu-beit_*``, ``tu-beitv2_*``, ``tu-beit3_*``, ViT: ``tu-vit_*``, DeiT: ``tu-deit_*``) are also supported.
+    Their features are resized to a multi-scale pyramid (1/4, 1/8, 1/16, 1/32), and dilation is emulated by capping the last feature stride, so they can be used with any decoder.
+    Such encoders expect the input resolution used during pretraining (e.g. 224x224 for ``*_224`` variants) unless ``dynamic_img_size=True`` is passed (supported by ``beit3_*`` and other timm ViT models).
+    They can also be used with DPT, see :ref:`dpt-encoders`.
+
 Traditional-Style
 ~~~~~~~~~~~~~~~~~
 

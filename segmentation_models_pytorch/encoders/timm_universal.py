@@ -1,7 +1,7 @@
 """
 TimmUniversalEncoder provides a unified feature extraction interface built on the
-`timm` library, supporting both traditional-style (e.g., ResNet) and transformer-style
-models (e.g., Swin Transformer, ConvNeXt).
+`timm` library, supporting traditional-style (e.g., ResNet), transformer-style
+(e.g., Swin Transformer, ConvNeXt) and ViT-style (e.g., BEiT, ViT, DeiT) models.
 
 This encoder produces consistent multi-level feature maps for semantic segmentation tasks.
 It allows configuring the number of feature extraction stages (`depth`) and adjusting
@@ -12,16 +12,20 @@ Key Features:
 - Unified multi-level output across different model hierarchies.
 - Automatic alignment for inconsistent feature scales:
   - Transformer-style models (start at 1/4 scale): Insert dummy features for 1/2 scale.
+  - ViT-style models (single spatial resolution): Features from uniformly sampled blocks
+    are interpolated to a multi-scale feature pyramid (1/4, 1/8, 1/16, 1/32).
   - VGG-style models (include scale-1 features): Align outputs for compatibility.
 - Easy access to feature scale information via the `reduction` property.
 
 Feature Scale Differences:
 - Traditional-style models (e.g., ResNet): Scales at 1/2, 1/4, 1/8, 1/16, 1/32.
 - Transformer-style models (e.g., Swin Transformer): Start at 1/4 scale, skip 1/2 scale.
+- ViT-style models (e.g., BEiT, ViT): All blocks have the same spatial resolution
+  (e.g., 1/16); a feature pyramid is synthesized with interpolation.
 - VGG-style models: Include scale-1 features (input resolution).
 
 Notes:
-- `output_stride` is unsupported in some models, especially transformer-based architectures.
+- `output_stride` is unsupported in some models, especially transformer-based and ViT-style architectures.
 - Special handling for models like TResNet and DLA to ensure correct feature indexing.
 - VGG-style models use `_is_vgg_style` to align scale-1 features with standard outputs.
 """
@@ -31,6 +35,20 @@ from typing import Any
 import timm
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
+
+
+def sample_block_indices_uniformly(n: int, total_num_blocks: int) -> list[int]:
+    """
+    Sample N block indices uniformly from the total number of blocks.
+    """
+    return [
+        int(total_num_blocks / n * block_depth) - 1 for block_depth in range(1, n + 1)
+    ]
+
+
+def _is_power_of_two(value: int) -> bool:
+    return value > 0 and (value & (value - 1)) == 0
 
 
 class TimmUniversalEncoder(nn.Module):
@@ -47,6 +65,7 @@ class TimmUniversalEncoder(nn.Module):
     _is_torch_scriptable = True
     _is_torch_exportable = True
     _is_torch_compilable = True
+    _uniform_output_strides: list[int]
 
     def __init__(
         self,
@@ -104,6 +123,8 @@ class TimmUniversalEncoder(nn.Module):
         # Determine the model's downsampling pattern and set hierarchy flags
         encoder_stage = len(tmp_model.feature_info.reduction())
         reduction_scales = list(tmp_model.feature_info.reduction())
+        self._is_uniform_style = False
+        self._uniform_output_strides = []
 
         if reduction_scales == [2 ** (i + 2) for i in range(encoder_stage)]:
             # Transformer-style downsampling: scales (4, 8, 16, 32)
@@ -117,12 +138,50 @@ class TimmUniversalEncoder(nn.Module):
             # Vgg-style models including scale 1: scales (1, 2, 4, 8, 16, 32)
             self._is_transformer_style = False
             self._is_vgg_style = True
+        elif (
+            encoder_stage > 0
+            and len(set(reduction_scales)) == 1
+            and _is_power_of_two(reduction_scales[0])
+        ):
+            # ViT-style models (e.g., BEiT, ViT, DeiT): all feature maps have the same
+            # spatial resolution equal to the patch stride. A multi-scale feature pyramid
+            # is synthesized by interpolating features from uniformly sampled blocks.
+            if depth < 2:
+                raise ValueError(
+                    f"Depth for ViT-style encoders should be at least 2, got {depth}."
+                )
+            self._is_transformer_style = True
+            self._is_vgg_style = False
+            self._is_uniform_style = True
+            # timm's feature getter wrapper for ViT-style models is not scriptable
+            self._is_torch_scriptable = False
         else:
-            raise ValueError("Unsupported model downsampling pattern.")
+            raise ValueError(
+                f"Unsupported model downsampling pattern for `{name}`: "
+                f"feature reductions are {reduction_scales}."
+            )
 
         if self._is_transformer_style:
+            if self._is_uniform_style:
+                # Sample blocks uniformly across the transformer depth and resize their
+                # features to the target pyramid strides (1/4, 1/8, ..., capped by output_stride).
+                num_blocks = len(tmp_model.feature_info)
+                if depth - 1 > num_blocks:
+                    raise ValueError(
+                        f"Depth of the encoder cannot exceed the number of blocks in the "
+                        f"model plus one, got depth={depth}, model has {num_blocks} blocks."
+                    )
+                common_kwargs["out_indices"] = tuple(
+                    sample_block_indices_uniformly(depth - 1, num_blocks)
+                )
+                # ViT-style models do not support native dilation; emulate it by
+                # capping the last feature stride at `output_stride`.
+                self._uniform_output_strides = [
+                    min(2 ** (i + 2), output_stride) for i in range(depth - 1)
+                ]
+                common_kwargs.pop("output_stride", None)
             # Transformer-like models (start at scale 4)
-            if "tresnet" in name:
+            elif "tresnet" in name:
                 # 'tresnet' models start feature extraction at stage 1,
                 # so out_indices=(1, 2, 3, 4) for depth=5.
                 common_kwargs["out_indices"] = tuple(range(1, depth))
@@ -173,6 +232,19 @@ class TimmUniversalEncoder(nn.Module):
         if self._is_channel_last:
             features = [
                 feature.permute(0, 3, 1, 2).contiguous() for feature in features
+            ]
+
+        # Resize single-resolution features to a multi-scale pyramid (ViT-style models)
+        if self._is_uniform_style:
+            B, _, H, W = x.shape
+            features = [
+                F.interpolate(
+                    feature,
+                    size=(H // stride, W // stride),
+                    mode="bilinear",
+                    align_corners=False,
+                )
+                for feature, stride in zip(features, self._uniform_output_strides)
             ]
 
         # Add dummy feature for scale 1/2 if missing (transformer-style models)

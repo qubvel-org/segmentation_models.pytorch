@@ -352,6 +352,14 @@ While other Vision Transformer encoders from timm may also be compatible, the on
    * - tu-efficientformer_l1.snap_dist_in1k
    * - tu-efficientformer_l3.snap_dist_in1k
    * - tu-efficientformer_l7.snap_dist_in1k
+   * - tu-beit3_base_patch16_224.in22k_ft_in1k
+   * - tu-beit3_base_patch16_224.indomain_in22k_ft_in1k
+   * - tu-beit3_base_patch16_224.indomain_pt
+   * - tu-beit3_base_patch16_224.pt
+   * - tu-beit3_large_patch16_224.in22k_ft_in1k
+   * - tu-beit3_large_patch16_224.indomain_in22k_ft_in1k
+   * - tu-beit3_large_patch16_224.indomain_pt
+   * - tu-beit3_large_patch16_224.pt
    * - tu-beit_base_patch16_224.in22k_ft_in22k
    * - tu-beit_base_patch16_224.in22k_ft_in22k_in1k
    * - tu-beit_base_patch16_384.in22k_ft_in22k_in1k

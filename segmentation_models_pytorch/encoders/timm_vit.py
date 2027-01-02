@@ -4,16 +4,10 @@ import timm
 import torch
 import torch.nn as nn
 
-from .timm_universal import _merge_kwargs_no_duplicates
-
-
-def sample_block_indices_uniformly(n: int, total_num_blocks: int) -> list[int]:
-    """
-    Sample N block indices uniformly from the total number of blocks.
-    """
-    return [
-        int(total_num_blocks / n * block_depth) - 1 for block_depth in range(1, n + 1)
-    ]
+from .timm_universal import (
+    _merge_kwargs_no_duplicates,
+    sample_block_indices_uniformly,
+)
 
 
 def validate_output_indices(
