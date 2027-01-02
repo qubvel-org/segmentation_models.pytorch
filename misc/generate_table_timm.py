@@ -2,13 +2,33 @@ import timm
 from tqdm import tqdm
 
 
-def check_features_and_reduction(name):
+def get_reduction_scales(name):
     encoder = timm.create_model(name, features_only=True, pretrained=False)
-    if not encoder.feature_info.reduction() == [2, 4, 8, 16, 32]:
-        raise ValueError
+    return list(encoder.feature_info.reduction())
+
+
+def is_single_resolution(scales):
+    if not scales or len(set(scales)) != 1:
+        return False
+    stride = scales[0]
+    return stride > 0 and (stride & (stride - 1)) == 0
+
+
+def check_features_and_reduction(name):
+    reductions = get_reduction_scales(name)
+    if reductions == [2, 4, 8, 16, 32]:
+        return
+    # ViT-style models (e.g. BEiT, ViT) with a single feature resolution are
+    # supported via interpolation to a multi-scale pyramid in TimmUniversalEncoder
+    if is_single_resolution(reductions):
+        return
+    raise ValueError
 
 
 def has_dilation_support(name):
+    if is_single_resolution(get_reduction_scales(name)):
+        # dilation is emulated by capping the last feature stride
+        return True
     try:
         timm.create_model(name, features_only=True, output_stride=8, pretrained=False)
         timm.create_model(name, features_only=True, output_stride=16, pretrained=False)
